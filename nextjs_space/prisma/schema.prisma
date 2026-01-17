@@ -1,0 +1,211 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/sap_b2b_portal/nextjs_space/node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+// SAP Customer Master / Business Partner uyumlu kullanıcı tablosu
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String
+  role          Role      @default(DEALER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // SAP BP Number - Business Partner numarası
+  sapBpNumber   String?   @unique
+  
+  dealer        Dealer?
+  orders        Order[]
+}
+
+enum Role {
+  ADMIN
+  DEALER
+}
+
+// SAP Customer Master detayları
+model Dealer {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  companyName   String
+  taxId         String    @unique  // Vergi No
+  taxOffice     String?            // Vergi Dairesi
+  phone         String?
+  fax           String?
+  website       String?
+  
+  // SAP Müşteri bilgileri
+  sapCustomerId String?   @unique  // SAP Customer Number (KUNNR)
+  creditLimit   Decimal?  @db.Decimal(15, 2)  // Kredi limiti
+  discountRate  Decimal   @default(0) @db.Decimal(5, 2)  // Bayi indirimi %
+  paymentTerms  String?   @default("30")  // Ödeme vadesi (gün)
+  
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses     Address[]
+}
+
+// Teslimat ve fatura adresleri
+model Address {
+  id            String      @id @default(cuid())
+  dealerId      String
+  title         String      // Adres başlığı (Merkez, Şube vb.)
+  addressType   AddressType @default(SHIPPING)
+  street        String
+  district      String?     // İlçe
+  city          String
+  postalCode    String?
+  country       String      @default("Türkiye")
+  contactPerson String?
+  contactPhone  String?
+  isDefault     Boolean     @default(false)
+  
+  // SAP Address Number
+  sapAddressId  String?
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  dealer        Dealer      @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  orders        Order[]
+}
+
+enum AddressType {
+  SHIPPING
+  BILLING
+  BOTH
+}
+
+// SAP MM - Material Master uyumlu ürün kategorileri
+model Category {
+  id            String    @id @default(cuid())
+  name          String    @unique
+  slug          String    @unique
+  description   String?
+  icon          String?   // Lucide icon name
+  sortOrder     Int       @default(0)
+  isActive      Boolean   @default(true)
+  
+  // SAP Material Group
+  sapMaterialGroup String?
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  products      Product[]
+}
+
+// SAP MM - Material Master uyumlu ürünler
+model Product {
+  id            String    @id @default(cuid())
+  sku           String    @unique  // Stok kodu
+  name          String
+  description   String?
+  
+  categoryId    String
+  
+  // Fiyatlandırma
+  listPrice     Decimal   @db.Decimal(15, 2)  // Liste fiyatı
+  dealerPrice   Decimal   @db.Decimal(15, 2)  // Bayi fiyatı
+  currency      String    @default("TRY")
+  
+  // Stok
+  stockQuantity Int       @default(0)
+  minOrderQty   Int       @default(1)
+  unit          String    @default("ADET")  // Birim
+  
+  // Ürün bilgileri
+  brand         String?
+  modelYear     String?
+  weight        Decimal?  @db.Decimal(10, 3)  // kg
+  dimensions    String?   // Boyutlar
+  imageUrl      String?
+  
+  // SAP Material bilgileri
+  sapMaterialNo String?   @unique  // SAP Material Number (MATNR)
+  sapPlant      String?   @default("1000")  // SAP Plant
+  
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  category      Category  @relation(fields: [categoryId], references: [id])
+  orderItems    OrderItem[]
+}
+
+// SAP SD - Sales Order uyumlu siparişler
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique  // Sipariş numarası
+  userId          String
+  addressId       String?
+  
+  status          OrderStatus @default(PENDING)
+  
+  // Tutarlar
+  subtotal        Decimal     @db.Decimal(15, 2)
+  discountAmount  Decimal     @default(0) @db.Decimal(15, 2)
+  taxAmount       Decimal     @default(0) @db.Decimal(15, 2)
+  totalAmount     Decimal     @db.Decimal(15, 2)
+  currency        String      @default("TRY")
+  
+  // Notlar
+  customerNote    String?     // Müşteri notu
+  internalNote    String?     // İç not
+  
+  // Kargo bilgileri
+  trackingNumber  String?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  
+  // SAP Sales Order bilgileri
+  sapOrderNumber  String?     @unique  // SAP Sales Order Number (VBELN)
+  sapDocType      String?     @default("ZOR1")  // Document Type
+  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  user            User        @relation(fields: [userId], references: [id])
+  address         Address?    @relation(fields: [addressId], references: [id])
+  items           OrderItem[]
+}
+
+enum OrderStatus {
+  PENDING       // Beklemede
+  CONFIRMED     // Onaylandı
+  PROCESSING    // Hazırlanıyor
+  SHIPPED       // Kargoda
+  DELIVERED     // Teslim Edildi
+  CANCELLED     // İptal Edildi
+}
+
+// SAP SD - Sales Order Item uyumlu sipariş kalemleri
+model OrderItem {
+  id            String    @id @default(cuid())
+  orderId       String
+  productId     String
+  
+  quantity      Int
+  unitPrice     Decimal   @db.Decimal(15, 2)
+  discountRate  Decimal   @default(0) @db.Decimal(5, 2)
+  totalPrice    Decimal   @db.Decimal(15, 2)
+  
+  // SAP Item bilgileri
+  sapItemNumber String?   // SAP Item Number (POSNR)
+  
+  createdAt     DateTime  @default(now())
+  
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product       Product   @relation(fields: [productId], references: [id])
+}
