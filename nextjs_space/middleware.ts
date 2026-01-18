@@ -32,7 +32,8 @@ export default withAuth(
           pathname === '/' ||
           pathname === '/giris' ||
           pathname === '/kayit' ||
-          pathname.startsWith('/api/auth')
+          pathname.startsWith('/api/auth') ||
+          pathname === '/api/signup'
         ) {
           return true;
         }
