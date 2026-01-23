@@ -204,6 +204,204 @@ async function main() {
   }
 
   console.log('Orders created');
+
+  // ============================================
+  // CRM VERİLERİ (Bitrix24 Benzeri)
+  // ============================================
+
+  // Müşteri Adayları (Leads)
+  const leadsData = [
+    { name: 'Ali Özkan', email: 'ali.ozkan@motorcu.com', phone: '0535 111 22 33', company: 'Özkan Motor', source: 'WEBSITE', status: 'NEW', budget: 50000, probability: 20 },
+    { name: 'Fatma Yıldız', email: 'fatma@yildizcycles.com', phone: '0536 222 33 44', company: 'Yıldız Cycles', source: 'TRADE_SHOW', status: 'CONTACTED', budget: 120000, probability: 40 },
+    { name: 'Can Aydın', email: 'can.aydin@motoshop.com', phone: '0537 333 44 55', company: 'MotoShop', source: 'REFERRAL', status: 'QUALIFIED', budget: 75000, probability: 60 },
+    { name: 'Zeynep Kara', email: 'zeynep@karamotor.com', phone: '0538 444 55 66', company: 'Kara Motor', source: 'PHONE', status: 'PROPOSAL', budget: 200000, probability: 70 },
+    { name: 'Emre Çelik', email: 'emre@celikmoto.com', phone: '0539 555 66 77', company: 'Çelik Moto', source: 'SOCIAL_MEDIA', status: 'NEGOTIATION', budget: 90000, probability: 85 },
+    { name: 'Selin Arslan', email: 'selin@arslanmotor.com', phone: '0530 666 77 88', company: 'Arslan Motor', source: 'EMAIL', status: 'WON', budget: 150000, probability: 100 },
+    { name: 'Burak Koç', email: 'burak@kocmoto.com', phone: '0531 777 88 99', company: 'Koç Moto', source: 'COLD_CALL', status: 'LOST', budget: 60000, probability: 0 },
+  ];
+
+  for (const l of leadsData) {
+    await prisma.lead.upsert({
+      where: { id: `lead-${l.email}` },
+      update: {},
+      create: {
+        name: l.name,
+        email: l.email,
+        phone: l.phone,
+        company: l.company,
+        source: l.source as any,
+        status: l.status as any,
+        budget: l.budget,
+        probability: l.probability,
+        notes: `${l.company} firmasından potansiyel bayi adayı.`,
+      },
+    });
+  }
+
+  console.log('Leads created');
+
+  // Anlaşmalar (Deals)
+  const leads = await prisma.lead.findMany({ take: 5 });
+  const dealStages = ['INITIAL_CONTACT', 'QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'CLOSED_WON'] as const;
+
+  for (let i = 0; i < leads.length; i++) {
+    const lead = leads[i];
+    await prisma.deal.create({
+      data: {
+        title: `${lead.company} - Bayilik Anlaşması`,
+        leadId: lead.id,
+        stage: dealStages[i % dealStages.length],
+        amount: Number(lead.budget ?? 50000),
+        probability: lead.probability,
+        expectedCloseDate: new Date(Date.now() + (i + 1) * 7 * 24 * 60 * 60 * 1000),
+        notes: `${lead.name} ile bayilik görüşmesi devam ediyor.`,
+      },
+    });
+  }
+
+  console.log('Deals created');
+
+  // ============================================
+  // GÖREVLER (Bitrix24 Benzeri)
+  // ============================================
+
+  const adminUser = await prisma.user.findFirst({ where: { role: 'ADMIN' } });
+  const tasksData = [
+    { title: 'Yeni bayi başvurularını incele', description: 'Bu hafta gelen 5 yeni bayi başvurusunu değerlendir.', status: 'TODO', priority: 'HIGH', dueDate: 1 },
+    { title: 'Stok sayımı planla', description: 'Aylık stok sayımı için ekip organize et.', status: 'TODO', priority: 'MEDIUM', dueDate: 3 },
+    { title: 'Fatma Yıldız ile görüşme', description: 'Yıldız Cycles bayilik teklifi için telefon görüşmesi.', status: 'IN_PROGRESS', priority: 'HIGH', dueDate: 0 },
+    { title: 'Fiyat listesi güncelle', description: '2026 Q1 için bayi fiyat listesini hazırla.', status: 'IN_PROGRESS', priority: 'URGENT', dueDate: 2 },
+    { title: 'Kargo anlaşması yenile', description: 'MNG Kargo ile yıllık anlaşmayı yenile.', status: 'REVIEW', priority: 'MEDIUM', dueDate: 5 },
+    { title: 'Web sitesi güncellemesi', description: 'Yeni ürünleri kataloga ekle.', status: 'DONE', priority: 'LOW', dueDate: -2 },
+    { title: 'Bayi eğitimi organize et', description: 'Online bayi eğitimi için webinar planla.', status: 'TODO', priority: 'MEDIUM', dueDate: 7 },
+    { title: 'Tahsilat takibi', description: 'Vadesi geçmiş faturaları takip et.', status: 'IN_PROGRESS', priority: 'URGENT', dueDate: 0 },
+  ];
+
+  for (const t of tasksData) {
+    const dueDate = new Date();
+    dueDate.setDate(dueDate.getDate() + t.dueDate);
+
+    await prisma.task.create({
+      data: {
+        title: t.title,
+        description: t.description,
+        status: t.status as any,
+        priority: t.priority as any,
+        dueDate,
+        createdBy: adminUser?.id ?? 'system',
+        assignedTo: adminUser?.id,
+        completedAt: t.status === 'DONE' ? new Date() : null,
+      },
+    });
+  }
+
+  console.log('Tasks created');
+
+  // ============================================
+  // MESAJ ŞABLONLARI (Brevo Benzeri)
+  // ============================================
+
+  const templatesData = [
+    { name: 'Sipariş Onayı', type: 'EMAIL', subject: 'Siparişiniz Onaylandı - #{{orderNumber}}', content: 'Sayın {{name}},\n\n{{orderNumber}} numaralı siparişiniz onaylanmıştır.\n\nSipariş Tutarı: {{amount}} TL\n\nSaygılarımızla,\nMotoParça B2B' },
+    { name: 'Kargoya Verildi', type: 'EMAIL', subject: 'Siparişiniz Kargoya Verildi', content: 'Sayın {{name}},\n\n{{orderNumber}} numaralı siparişiniz kargoya verilmiştir.\n\nKargo Takip No: {{trackingNumber}}\n\nSaygılarımızla,\nMotoParça B2B' },
+    { name: 'Hoş Geldiniz', type: 'EMAIL', subject: 'MotoParça B2B\'ye Hoş Geldiniz', content: 'Sayın {{name}},\n\n{{company}} olarak bayi ailemize hoş geldiniz!\n\nHesabınız aktif edilmiştir. Hemen sipariş vermeye başlayabilirsiniz.\n\nSaygılarımızla,\nMotoParça B2B' },
+    { name: 'Ödeme Hatırlatma', type: 'EMAIL', subject: 'Ödeme Hatırlatması', content: 'Sayın {{name}},\n\n{{invoiceNumber}} numaralı faturanızın ödeme vadesi {{dueDate}} tarihinde dolmaktadır.\n\nToplam Tutar: {{amount}} TL\n\nSaygılarımızla,\nMotoParça B2B' },
+    { name: 'Sipariş Onayı SMS', type: 'SMS', subject: null, content: 'MotoParça: {{orderNumber}} no\'lu siparişiniz onaylandı. Tutar: {{amount}} TL' },
+    { name: 'Kargo Bildirimi SMS', type: 'SMS', subject: null, content: 'MotoParça: Siparişiniz kargoya verildi. Takip No: {{trackingNumber}}' },
+    { name: 'Sipariş WhatsApp', type: 'WHATSAPP', subject: null, content: 'Merhaba {{name}}! 🏍️\n\nSiparişiniz onaylandı ✅\n📦 Sipariş No: {{orderNumber}}\n💰 Tutar: {{amount}} TL\n\nTeşekkürler! 🙏' },
+    { name: 'Yeni Lead Bildirimi', type: 'INTERNAL', subject: 'Yeni Müşteri Adayı', content: 'Yeni müşteri adayı: {{name}} ({{company}})\nİletişim: {{email}} / {{phone}}' },
+  ];
+
+  for (const t of templatesData) {
+    await prisma.messageTemplate.create({
+      data: {
+        name: t.name,
+        type: t.type as any,
+        subject: t.subject,
+        content: t.content,
+      },
+    });
+  }
+
+  console.log('Message templates created');
+
+  // Örnek Mesajlar
+  const templates = await prisma.messageTemplate.findMany();
+  const emailTemplate = templates.find(t => t.type === 'EMAIL');
+
+  for (const dealer of dealerUsers.slice(0, 3)) {
+    await prisma.message.create({
+      data: {
+        templateId: emailTemplate?.id,
+        type: 'EMAIL',
+        direction: 'OUTBOUND',
+        recipientType: 'DEALER',
+        recipientId: dealer.id,
+        recipientEmail: dealer.email,
+        subject: 'Siparişiniz Onaylandı',
+        content: `Sayın ${dealer.name},\n\nSiparişiniz onaylanmıştır.\n\nSaygılarımızla,\nMotoParça B2B`,
+        status: 'DELIVERED',
+        sentAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        deliveredAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000 + 60000),
+      },
+    });
+  }
+
+  console.log('Messages created');
+
+  // ============================================
+  // OTOMASYON KURALLARI (Brevo + Bitrix24)
+  // ============================================
+
+  const automationsData = [
+    { name: 'Yeni Sipariş Bildirimi', trigger: 'NEW_ORDER', action: 'SEND_EMAIL', description: 'Yeni sipariş geldiğinde müşteriye e-posta gönder' },
+    { name: 'Kargo Bildirimi', trigger: 'ORDER_STATUS_CHANGE', action: 'SEND_SMS', description: 'Sipariş kargoya verildiğinde SMS gönder' },
+    { name: 'Yeni Lead Görevi', trigger: 'NEW_LEAD', action: 'CREATE_TASK', description: 'Yeni lead geldiğinde takip görevi oluştur' },
+    { name: 'Anlaşma Aşama Bildirimi', trigger: 'DEAL_STAGE_CHANGE', action: 'NOTIFY_ADMIN', description: 'Anlaşma aşaması değiştiğinde admin\'e bildir' },
+    { name: 'Ödeme Gecikme Uyarısı', trigger: 'PAYMENT_OVERDUE', action: 'SEND_EMAIL', description: 'Ödeme geciktiğinde hatırlatma e-postası gönder' },
+  ];
+
+  for (const a of automationsData) {
+    await prisma.automation.create({
+      data: {
+        name: a.name,
+        description: a.description,
+        trigger: a.trigger as any,
+        action: a.action as any,
+        isActive: true,
+      },
+    });
+  }
+
+  console.log('Automations created');
+
+  // ============================================
+  // AKTİVİTE KAYITLARI
+  // ============================================
+
+  const allLeads = await prisma.lead.findMany({ take: 3 });
+  const allDeals = await prisma.deal.findMany({ take: 3 });
+
+  for (const lead of allLeads) {
+    await prisma.activity.createMany({
+      data: [
+        { type: 'NOTE', description: `${lead.name} ile ilk görüşme yapıldı.`, leadId: lead.id, createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000) },
+        { type: 'EMAIL_SENT', description: `${lead.email} adresine bilgilendirme e-postası gönderildi.`, leadId: lead.id, createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) },
+        { type: 'CALL_MADE', description: `${lead.phone} numarası arandı, görüşme gerçekleşti.`, leadId: lead.id, createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000) },
+      ],
+    });
+  }
+
+  for (const deal of allDeals) {
+    await prisma.activity.createMany({
+      data: [
+        { type: 'DEAL_CREATED', description: `"${deal.title}" anlaşması oluşturuldu.`, dealId: deal.id, createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000) },
+        { type: 'STATUS_CHANGE', description: `Anlaşma durumu güncellendi: ${deal.stage}`, dealId: deal.id, createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
+      ],
+    });
+  }
+
+  console.log('Activities created');
   console.log('Seed completed!');
 }
 

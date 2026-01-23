@@ -209,3 +209,295 @@ model OrderItem {
   order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product       Product   @relation(fields: [productId], references: [id])
 }
+
+// ============================================
+// CRM MODÜLLERİ (Bitrix24 Benzeri)
+// ============================================
+
+// Müşteri Adayları (Leads) - Bitrix24 CRM
+model Lead {
+  id            String      @id @default(cuid())
+  name          String      // Ad Soyad / Firma
+  email         String?
+  phone         String?
+  company       String?
+  position      String?     // Pozisyon/Unvan
+  source        LeadSource  @default(WEBSITE)
+  status        LeadStatus  @default(NEW)
+  
+  // Değerlendirme
+  budget        Decimal?    @db.Decimal(15, 2)
+  probability   Int         @default(0)  // Kazanma olasılığı %
+  
+  notes         String?
+  assignedTo    String?     // Sorumlu kullanıcı ID
+  
+  convertedAt   DateTime?
+  convertedToDealer String? // Dönüştürülen bayi ID
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  activities    Activity[]
+  deals         Deal[]
+}
+
+enum LeadSource {
+  WEBSITE       // Web sitesi
+  PHONE         // Telefon
+  EMAIL         // E-posta
+  REFERRAL      // Referans
+  SOCIAL_MEDIA  // Sosyal medya
+  TRADE_SHOW    // Fuar
+  COLD_CALL     // Soğuk arama
+  OTHER         // Diğer
+}
+
+enum LeadStatus {
+  NEW           // Yeni
+  CONTACTED     // İletişime geçildi
+  QUALIFIED     // Nitelikli
+  PROPOSAL      // Teklif verildi
+  NEGOTIATION   // Müzakere
+  WON           // Kazanıldı
+  LOST          // Kaybedildi
+}
+
+// Anlaşmalar (Deals) - Bitrix24 CRM
+model Deal {
+  id            String      @id @default(cuid())
+  title         String
+  leadId        String?
+  dealerId      String?     // Mevcut bayi ile ilişki
+  
+  stage         DealStage   @default(INITIAL_CONTACT)
+  amount        Decimal     @db.Decimal(15, 2)
+  currency      String      @default("TRY")
+  probability   Int         @default(10)
+  
+  expectedCloseDate DateTime?
+  closedAt      DateTime?
+  
+  notes         String?
+  assignedTo    String?
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  lead          Lead?       @relation(fields: [leadId], references: [id])
+  activities    Activity[]
+}
+
+enum DealStage {
+  INITIAL_CONTACT   // İlk Temas
+  QUALIFICATION     // Değerlendirme
+  PROPOSAL          // Teklif
+  NEGOTIATION       // Müzakere
+  CLOSED_WON        // Kazanıldı
+  CLOSED_LOST       // Kaybedildi
+}
+
+// ============================================
+// GÖREV YÖNETİMİ (Bitrix24 Benzeri)
+// ============================================
+
+model Task {
+  id            String      @id @default(cuid())
+  title         String
+  description   String?
+  
+  status        TaskStatus  @default(TODO)
+  priority      TaskPriority @default(MEDIUM)
+  
+  dueDate       DateTime?
+  completedAt   DateTime?
+  
+  // İlişkiler
+  assignedTo    String?     // Atanan kullanıcı
+  createdBy     String      // Oluşturan kullanıcı
+  
+  // İlgili kayıtlar
+  relatedLeadId   String?
+  relatedDealId   String?
+  relatedOrderId  String?
+  
+  tags          String?     // Virgülle ayrılmış etiketler
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+enum TaskStatus {
+  TODO          // Yapılacak
+  IN_PROGRESS   // Devam Ediyor
+  REVIEW        // İnceleme
+  DONE          // Tamamlandı
+  CANCELLED     // İptal
+}
+
+enum TaskPriority {
+  LOW           // Düşük
+  MEDIUM        // Orta
+  HIGH          // Yüksek
+  URGENT        // Acil
+}
+
+// ============================================
+// İLETİŞİM MERKEZİ (Brevo Benzeri)
+// ============================================
+
+// Mesaj Şablonları
+model MessageTemplate {
+  id            String          @id @default(cuid())
+  name          String
+  type          MessageType
+  subject       String?         // E-posta için
+  content       String          // Mesaj içeriği (değişkenler: {{name}}, {{company}} vb.)
+  
+  isActive      Boolean         @default(true)
+  
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  
+  messages      Message[]
+}
+
+enum MessageType {
+  EMAIL
+  SMS
+  WHATSAPP
+  PUSH_NOTIFICATION
+  INTERNAL        // Dahili bildirim
+}
+
+// Gönderilen/Alınan Mesajlar
+model Message {
+  id            String          @id @default(cuid())
+  templateId    String?
+  type          MessageType
+  direction     MessageDirection @default(OUTBOUND)
+  
+  // Alıcı bilgileri
+  recipientType RecipientType
+  recipientId   String?         // User/Lead/Dealer ID
+  recipientEmail String?
+  recipientPhone String?
+  
+  subject       String?
+  content       String
+  
+  status        MessageStatus   @default(PENDING)
+  sentAt        DateTime?
+  deliveredAt   DateTime?
+  readAt        DateTime?
+  
+  // Hata durumu
+  errorMessage  String?
+  
+  createdAt     DateTime        @default(now())
+  
+  template      MessageTemplate? @relation(fields: [templateId], references: [id])
+}
+
+enum MessageDirection {
+  INBOUND       // Gelen
+  OUTBOUND      // Giden
+}
+
+enum RecipientType {
+  DEALER
+  LEAD
+  USER
+  EXTERNAL
+}
+
+enum MessageStatus {
+  PENDING       // Bekliyor
+  SENT          // Gönderildi
+  DELIVERED     // Teslim edildi
+  READ          // Okundu
+  FAILED        // Başarısız
+}
+
+// ============================================
+// OTOMASYON KURALLARI (Brevo + Bitrix24)
+// ============================================
+
+model Automation {
+  id            String          @id @default(cuid())
+  name          String
+  description   String?
+  
+  trigger       AutomationTrigger
+  triggerConfig Json?           // Tetikleyici yapılandırması
+  
+  action        AutomationAction
+  actionConfig  Json?           // Aksiyon yapılandırması (şablon ID, atanan kişi vb.)
+  
+  isActive      Boolean         @default(true)
+  
+  // İstatistikler
+  executionCount Int            @default(0)
+  lastExecutedAt DateTime?
+  
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+enum AutomationTrigger {
+  NEW_ORDER           // Yeni sipariş
+  ORDER_STATUS_CHANGE // Sipariş durumu değişikliği
+  NEW_LEAD            // Yeni müşteri adayı
+  LEAD_STATUS_CHANGE  // Lead durumu değişikliği
+  NEW_DEAL            // Yeni anlaşma
+  DEAL_STAGE_CHANGE   // Anlaşma aşaması değişikliği
+  PAYMENT_OVERDUE     // Ödeme gecikti
+  TASK_OVERDUE        // Görev gecikti
+}
+
+enum AutomationAction {
+  SEND_EMAIL          // E-posta gönder
+  SEND_SMS            // SMS gönder
+  SEND_WHATSAPP       // WhatsApp gönder
+  CREATE_TASK         // Görev oluştur
+  ASSIGN_USER         // Kullanıcı ata
+  UPDATE_STATUS       // Durum güncelle
+  NOTIFY_ADMIN        // Admin'e bildir
+}
+
+// ============================================
+// AKTİVİTE KAYITLARI (Bitrix24 Timeline)
+// ============================================
+
+model Activity {
+  id            String          @id @default(cuid())
+  type          ActivityType
+  description   String
+  
+  // İlgili kayıtlar
+  userId        String?
+  leadId        String?
+  dealId        String?
+  orderId       String?
+  
+  metadata      Json?           // Ek bilgiler
+  
+  createdAt     DateTime        @default(now())
+  
+  lead          Lead?           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  deal          Deal?           @relation(fields: [dealId], references: [id], onDelete: Cascade)
+}
+
+enum ActivityType {
+  NOTE              // Not eklendi
+  EMAIL_SENT        // E-posta gönderildi
+  EMAIL_RECEIVED    // E-posta alındı
+  CALL_MADE         // Arama yapıldı
+  CALL_RECEIVED     // Arama alındı
+  MEETING           // Toplantı
+  TASK_CREATED      // Görev oluşturuldu
+  TASK_COMPLETED    // Görev tamamlandı
+  STATUS_CHANGE     // Durum değişikliği
+  DEAL_CREATED      // Anlaşma oluşturuldu
+  ORDER_PLACED      // Sipariş verildi
+}
