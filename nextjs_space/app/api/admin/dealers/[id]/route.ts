@@ -50,15 +50,31 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     }
 
     const body = await req.json();
-    const { discountRate, isActive } = body ?? {};
+    const { companyName, taxOffice, phone, fax, website, discountRate, creditLimit, paymentTerms, isActive, sapCustomerId, userName, userEmail } = body ?? {};
 
     const updateData: any = {};
+    if (companyName !== undefined) updateData.companyName = companyName;
+    if (taxOffice !== undefined) updateData.taxOffice = taxOffice;
+    if (phone !== undefined) updateData.phone = phone;
+    if (fax !== undefined) updateData.fax = fax;
+    if (website !== undefined) updateData.website = website;
     if (discountRate !== undefined) updateData.discountRate = discountRate;
+    if (creditLimit !== undefined) updateData.creditLimit = creditLimit;
+    if (paymentTerms !== undefined) updateData.paymentTerms = paymentTerms;
     if (isActive !== undefined) updateData.isActive = isActive;
+    if (sapCustomerId !== undefined) updateData.sapCustomerId = sapCustomerId || null;
 
     const dealer = await prisma.dealer.update({ where: { id: params.id }, data: updateData });
 
-    return NextResponse.json({ dealer: { ...dealer, discountRate: Number(dealer.discountRate) } });
+    // Update user name/email if provided
+    if (userName !== undefined || userEmail !== undefined) {
+      const userUpdate: any = {};
+      if (userName !== undefined) userUpdate.name = userName;
+      if (userEmail !== undefined) userUpdate.email = userEmail;
+      await prisma.user.update({ where: { id: dealer.userId }, data: userUpdate });
+    }
+
+    return NextResponse.json({ dealer: { ...dealer, discountRate: Number(dealer.discountRate), creditLimit: dealer.creditLimit ? Number(dealer.creditLimit) : null } });
   } catch (error) {
     console.error('Admin dealer update error:', error);
     return NextResponse.json({ error: 'Bayi güncellenemedi' }, { status: 500 });

@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Users, Search, Loader2, Eye, Building2, CheckCircle, XCircle } from 'lucide-react';
+import { Users, Search, Loader2, Eye, Building2, CheckCircle, XCircle, Edit, Save, X } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { toast } from 'sonner';
 
 export default function AdminDealersPage() {
   const [dealers, setDealers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchDealers();
@@ -28,13 +31,42 @@ export default function AdminDealersPage() {
     }
   };
 
+  const toggleDealerStatus = async (dealer: any) => {
+    setTogglingId(dealer.id);
+    try {
+      const res = await fetch(`/api/admin/dealers/${dealer.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !dealer.isActive }),
+      });
+      if (res.ok) {
+        toast.success(dealer.isActive ? 'Bayi pasife alındı' : 'Bayi aktif edildi');
+        fetchDealers();
+      } else {
+        toast.error('Durum güncellenemedi');
+      }
+    } catch {
+      toast.error('Bir hata oluştu');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const filteredDealers = (dealers ?? []).filter((dealer) => {
-    return (
+    const matchesSearch =
       (dealer?.companyName ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (dealer?.taxId ?? '').includes(searchTerm) ||
-      (dealer?.user?.email ?? '').toLowerCase().includes(searchTerm.toLowerCase())
-    );
+      (dealer?.user?.email ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (dealer?.user?.name ?? '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'active' && dealer?.isActive) ||
+      (statusFilter === 'inactive' && !dealer?.isActive);
+    return matchesSearch && matchesStatus;
   });
+
+  const activeCount = dealers.filter(d => d?.isActive).length;
+  const inactiveCount = dealers.filter(d => !d?.isActive).length;
 
   if (loading) {
     return (
@@ -48,20 +80,37 @@ export default function AdminDealersPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Bayi Yönetimi</h1>
-        <p className="text-gray-500 mt-1">{dealers.length} bayi kayıtlı</p>
+        <p className="text-gray-500 mt-1">{dealers.length} bayi kayıtlı • {activeCount} aktif • {inactiveCount} pasif</p>
       </div>
 
-      {/* Search */}
+      {/* Filters */}
       <div className="sap-card p-4">
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Bayi adı, vergi no veya e-posta ile ara..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="sap-input pl-10"
-          />
+        <div className="flex flex-col md:flex-row gap-4">
+          <div className="flex-1 relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Bayi adı, vergi no, yetkili veya e-posta ile ara..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="sap-input pl-10"
+            />
+          </div>
+          <div className="flex gap-2">
+            {(['all', 'active', 'inactive'] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  statusFilter === s
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {s === 'all' ? 'Tümü' : s === 'active' ? 'Aktif' : 'Pasif'}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -115,25 +164,36 @@ export default function AdminDealersPage() {
                       {formatCurrency(dealer?.totalSpent ?? 0)}
                     </td>
                     <td className="px-4 py-4">
-                      {dealer?.isActive ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 text-sm rounded">
-                          <CheckCircle className="w-3 h-3" />
-                          Aktif
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-100 text-red-700 text-sm rounded">
-                          <XCircle className="w-3 h-3" />
-                          Pasif
-                        </span>
-                      )}
+                      <button
+                        onClick={() => toggleDealerStatus(dealer)}
+                        disabled={togglingId === dealer.id}
+                        className="group"
+                        title={dealer?.isActive ? 'Pasife al' : 'Aktif et'}
+                      >
+                        {togglingId === dealer.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                        ) : dealer?.isActive ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 text-sm rounded group-hover:bg-red-100 group-hover:text-red-700 transition-colors cursor-pointer">
+                            <CheckCircle className="w-3 h-3" />
+                            <span className="group-hover:hidden">Aktif</span>
+                            <span className="hidden group-hover:inline">Pasife Al</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-100 text-red-700 text-sm rounded group-hover:bg-green-100 group-hover:text-green-700 transition-colors cursor-pointer">
+                            <XCircle className="w-3 h-3" />
+                            <span className="group-hover:hidden">Pasif</span>
+                            <span className="hidden group-hover:inline">Aktif Et</span>
+                          </span>
+                        )}
+                      </button>
                     </td>
                     <td className="px-4 py-4 text-right">
                       <Link
                         href={`/admin/bayiler/${dealer?.id}`}
                         className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg text-sm font-medium"
                       >
-                        <Eye className="w-4 h-4" />
-                        Detay
+                        <Edit className="w-4 h-4" />
+                        Düzenle
                       </Link>
                     </td>
                   </tr>
